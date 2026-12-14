@@ -49,7 +49,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
     threshold_i1 = n_i + 0.25 * (s_i - n_i)
     threshold_f1 = n_f + 0.25 * (s_f - n_f)
 
-    rr_intervals = zeros(signal_len ÷ refractory_samples)
+    rr_intervals = zeros(signal_len ÷ refractory_samples + 1)
     num_peaks_found = 0
 
     peak_index = -refractory_samples + 2

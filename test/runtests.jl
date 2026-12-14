@@ -28,4 +28,16 @@ using HeartBeats, Test
 
     # A signal without a zero crossing in the first two seconds used to throw a MethodError.
     @test isempty(detect_heartbeats(zeros(3600), 360))
+
+    # More beats than signal_len ÷ refractory_samples (a short signal with beats every
+    # 210 ms) used to overflow the RR interval buffer (BoundsError).
+    fs = 100
+    beats = 0.02:0.21:2.14
+    t = (0:214) ./ fs
+    ecg = zeros(length(t))
+    for c in beats
+        @. ecg += exp(-(t - c)^2 / (2 * 0.008^2)) -              # R
+                  0.3 * exp(-(t - c - 0.016)^2 / (2 * 0.008^2))   # S
+    end
+    @test detect_heartbeats(ecg, fs) == round.(Int, beats .* fs) .+ 1
 end
