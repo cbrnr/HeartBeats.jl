@@ -1,6 +1,6 @@
 # Changelog
 
-## [UNRELEASED] · YYYY-MM-DD
+## [0.2.0] · 2026-12-14
 ### 🌀 Changed
 - Require Julia 1.10 and DSP 0.8 ([#5](https://github.com/cbrnr/HeartBeats.jl/pull/5) by [Mateusz Baran](https://github.com/mateuszbaran)).
 - Throw an `ArgumentError` for sampling frequencies of 60 Hz or lower, for NaN or Inf values and for flat signals ([#11](https://github.com/cbrnr/HeartBeats.jl/pull/11) by [Clemens Brunner](https://github.com/cbrnr)).
