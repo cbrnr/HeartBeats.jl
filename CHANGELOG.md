@@ -1,4 +1,4 @@
-## [0.1.2] - 2026-12-14
+## [UNRELEASED] - YYYY-MM-DD
 ### Fixed
 - Fix off-by-one index error in the T-wave slope check (`reverse_index` could reach 0 when a beat's upslope extends to the first sample)
 
