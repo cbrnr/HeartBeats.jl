@@ -1,6 +1,7 @@
 ## [UNRELEASED] - YYYY-MM-DD
 ### Fixed
 - Fix off-by-one index error in the T-wave slope check (`reverse_index` could reach 0 when a beat's upslope extends to the first sample)
+- Fix errors with a non-integer sampling frequency and with signals shorter than two seconds; also fix the centered crop of the integrated signal, which was one sample short and shifted by one sample for signals with an odd number of samples
 
 ### Changed
 - Require DSP 0.8 (the sampling frequency is now passed to `digitalfilter` instead of `Bandpass`)

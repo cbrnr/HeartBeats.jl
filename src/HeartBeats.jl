@@ -23,23 +23,25 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
     # bandpass filter between 5-30Hz
     filtered = filtfilt(digitalfilter(Bandpass(5, 30), Butterworth(2); fs=fs), ecg)
 
+    # first two seconds (or the whole signal if it is shorter)
+    n = min(trunc(Int, 2 * fs), length(filtered))
+
     # set samples before first zero crossing (within first two seconds) to zero
-    start = findfirst(!iszero, diff(signbit.(filtered[1:2*fs])))
+    start = findfirst(!iszero, diff(signbit.(filtered[1:n])))
     !isnothing(start) && filtered[1:start] .= 0
 
     # 5-point derivative
     derivative = xcorr(filtered, [-1, -2, 0, 2, 1])[3:end-2]
 
     integrated = conv(derivative.^2, ones(trunc(Int, 0.15 * fs)))
-    middle, half = length(integrated) ÷ 2, length(derivative) ÷ 2
-    integrated = integrated[middle - half + 1 : middle + half]  # mode="same"
+    offset = (length(integrated) - length(derivative)) ÷ 2
+    integrated = integrated[offset + 1 : offset + length(derivative)]  # mode="same"
 
     signal_len = length(filtered)
     beat_mask = zeros(Bool, signal_len)
     refractory_samples = trunc(Int, 0.2 * fs)  # 200ms
     t_wave_samples = trunc(Int, 0.36 * fs)  # 360ms
 
-    n = trunc(Int, 2 * fs)
     s_f = maximum(filtered[1:n])  # filtered signal
     n_f = mean(filtered[1:n])  # filtered noise
     s_i = maximum(integrated[1:n])  # integrated signal

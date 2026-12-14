@@ -18,4 +18,11 @@ using HeartBeats, Test
                   0.25 * exp(-(t - c - 0.25)^2 / (2 * 0.04^2))    # T
     end
     @test detect_heartbeats(ecg, fs) == round.(Int, beats .* fs) .+ 1
+
+    # Non-integer sampling frequency and signals shorter than two seconds (even and odd
+    # length) used to throw errors.
+    ecg = example_ecg()
+    @test detect_heartbeats(ecg, 360.0) == detect_heartbeats(ecg, 360)
+    @test detect_heartbeats(ecg[1:540], 360) == [126, 343]
+    @test detect_heartbeats(ecg[1:541], 360) == [126, 343]
 end
