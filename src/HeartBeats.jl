@@ -17,18 +17,34 @@ end
     detect_heartbeats(ecg, fs)
 
 Detect heartbeats in ECG signal `ecg` (recorded with sampling frequency `fs`).
+
+The sampling frequency must be higher than 60 Hz (twice the upper cutoff frequency of the
+bandpass filter); 100 Hz or higher is recommended. The signal must not contain NaN or Inf
+values. Flat data at the beginning of the signal is skipped. Returns the indices of the
+detected heartbeats.
 """
 function detect_heartbeats(ecg::AbstractVector, fs::Real)
     # Pan-Tompkins detector based on https://github.com/cbrnr/sleepecg
+    fs > 60 || throw(ArgumentError("sampling frequency must be higher than 60 Hz, got $fs"))
+    length(ecg) >= 2 || throw(ArgumentError("ECG signal must have more than one sample"))
+    all(isfinite, ecg) || throw(ArgumentError(
+        "ECG signal contains non-finite values (NaN or Inf); interpolate or remove them"))
+
+    # skip flat data at the beginning, which would mess up the detection thresholds
+    first_nonflat = firstindex(ecg)
+    if ecg[begin + 1] == ecg[begin]
+        first_nonflat = findfirst(!=(ecg[begin]), ecg)
+        isnothing(first_nonflat) && throw(ArgumentError("ECG signal is flat"))
+    end
+    skipped = first_nonflat - firstindex(ecg)
+
     # bandpass filter between 5-30Hz
-    filtered = filtfilt(digitalfilter(Bandpass(5, 30), Butterworth(2); fs=fs), ecg)
+    filtered = filtfilt(
+        digitalfilter(Bandpass(5, 30), Butterworth(2); fs=fs), ecg[first_nonflat:end]
+    )
 
     # first two seconds (or the whole signal if it is shorter)
     n = min(trunc(Int, 2 * fs), length(filtered))
-
-    # set samples before first zero crossing (within first two seconds) to zero
-    start = findfirst(!iszero, diff(signbit.(filtered[1:n])))
-    isnothing(start) || (filtered[1:start] .= 0)
 
     # 5-point derivative
     derivative = xcorr(filtered, [-1, -2, 0, 2, 1])[3:end-2]
@@ -54,25 +70,33 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
 
     peak_index = -refractory_samples + 2
     previous_peak_index = -refractory_samples + 2
-    RR_missed_limit = nothing
-    RR_low_limit = nothing
-    RR_high_limit = nothing
+    searchback_start_index = previous_peak_index + refractory_samples
+    RR_missed_limit = 0.0
+    RR_low_limit = 0.0
+    RR_high_limit = 0.0
 
-    # searchback
+    # If the peak found by a searchback is rejected as a T wave, no new searchback is
+    # performed (it would find the same peak again) until the next signal peak has been
+    # found. A searchback that finds no candidate at all does not disable searchback.
     do_searchback = true
+
+    # weight of a new signal peak in the running estimates s_f and s_i
+    signal_peak_weight = 0.125
+
     index = 2
     while index < signal_len
-        PEAKF = nothing
-        PEAKI = nothing
+        PEAKF = 0.0
+        PEAKI = 0.0
         signal_peak_found = false
         noise_peak_found = false
         if (num_peaks_found > 1 && index - previous_peak_index > RR_missed_limit && do_searchback) ||
-           (num_peaks_found == 0 && index > fs) ||
+           (num_peaks_found == 0 && index - 1 > fs) ||  # (index - 1 is the time in samples)
            (num_peaks_found == 1 && index - previous_peak_index > 1.5 * fs)
-            for i = 1:16
+            # up to 15 searchback runs, each with thresholds reduced by a further half
+            for i = 1:15
                 found_a_candidate = false
                 searchback_divisor = 2^i
-                best_searchback_index = previous_peak_index + refractory_samples
+                best_searchback_index = searchback_start_index
                 best_candidate_amplitude = -1
                 searchback_index = best_searchback_index
                 while searchback_index < index
@@ -94,22 +118,26 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
                     searchback_index += 1
                 end
                 if found_a_candidate
-                    s_i = 0.25 * PEAKI + 0.75 * s_i
-                    s_f = 0.25 * PEAKF + 0.75 * s_f
+                    PEAKF = filtered[best_searchback_index]
+                    PEAKI = integrated[best_searchback_index]
+                    signal_peak_weight = 0.25
                     signal_peak_found = true
                     peak_index = best_searchback_index
                     do_searchback = false
                     break
                 end
             end
+
+            # The thresholds do not change while searchback is active. If this pass found
+            # no candidate, the next pass only needs to inspect samples added since now.
+            signal_peak_found || (searchback_start_index = index)
         elseif filtered[index] > filtered[index + 1]
             if filtered[index] > filtered[index - 1]
                 PEAKF = filtered[index]
                 PEAKI = integrated[index]
                 if PEAKF > threshold_f1 && PEAKI > threshold_i1
-                    s_f = 0.125 * PEAKF + 0.875 * s_f
-                    s_i = 0.125 * PEAKI + 0.875 * s_i
-
+                    # signal peak candidate; s_f and s_i are updated after the T wave check
+                    signal_peak_weight = 0.125
                     signal_peak_found = true
                     peak_index = index
                 else
@@ -164,6 +192,9 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
             num_peaks_found += 1
             beat_mask[peak_index] = true
 
+            s_f = signal_peak_weight * PEAKF + (1 - signal_peak_weight) * s_f
+            s_i = signal_peak_weight * PEAKI + (1 - signal_peak_weight) * s_i
+
             threshold_i1 = n_i + 0.25 * (s_i - n_i)
             threshold_f1 = n_f + 0.25 * (s_f - n_f)
 
@@ -180,7 +211,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
                 RR_sum = 0
                 RR_count = 0
                 irregular = false
-                for i = num_peaks_found:-1:1
+                for i = num_peaks_found:-1:2  # RR intervals are stored from index 2
                     RR_n = rr_intervals[i]
                     if RR_low_limit < RR_n && RR_n < RR_high_limit
                         RR_sum += RR_n
@@ -206,6 +237,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
 
             do_searchback = true
             previous_peak_index = peak_index
+            searchback_start_index = peak_index + refractory_samples
             index = peak_index + refractory_samples
 
         elseif noise_peak_found
@@ -216,7 +248,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
         end
         index += 1
     end
-    findall(beat_mask)
+    findall(beat_mask) .+ skipped  # add back the skipped flat samples
 end
 
 end
