@@ -3,7 +3,7 @@ using HeartBeats, Test
 @testset "HeartBeats" begin
     ecg = example_ecg()
     fs = 360
-    @test length(detect_heartbeats(ecg, fs)) == 478
+    @test length(detect_heartbeats(ecg, fs)) == 481  # same as sleepecg
 
     # A beat at the very start followed by a premature one within the T-wave window
     # (360 ms): the slope check of the first beat walks back to the first sample, which
@@ -26,8 +26,14 @@ using HeartBeats, Test
     @test detect_heartbeats(ecg[1:540], 360) == [126, 343]
     @test detect_heartbeats(ecg[1:541], 360) == [126, 343]
 
-    # A signal without a zero crossing in the first two seconds used to throw a MethodError.
-    @test isempty(detect_heartbeats(zeros(3600), 360))
+    # Invalid input
+    @test_throws ArgumentError detect_heartbeats(zeros(3600), 360)  # flat
+    @test_throws ArgumentError detect_heartbeats([1.0], 360)  # one sample
+    @test_throws ArgumentError detect_heartbeats([ecg[1:99]; NaN; ecg[101:3600]], 360)
+    @test_throws ArgumentError detect_heartbeats(ecg, 60)  # at most twice the upper cutoff
+
+    # Flat data at the beginning is skipped, so it doesn't affect the thresholds.
+    @test detect_heartbeats([zeros(900); ecg], 360) == detect_heartbeats(ecg, 360) .+ 900
 
     # More beats than signal_len ÷ refractory_samples (a short signal with beats every
     # 210 ms) used to overflow the RR interval buffer (BoundsError).
