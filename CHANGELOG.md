@@ -1,3 +1,10 @@
+## [0.1.2] - 2026-12-14
+### Fixed
+- Fix off-by-one index error in the T-wave slope check (`reverse_index` could reach 0 when a beat's upslope extends to the first sample)
+
+### Changed
+- Require DSP 0.8 (the sampling frequency is now passed to `digitalfilter` instead of `Bandpass`)
+
 ## [0.1.1] - 2024-09-09
 ### Fixed
 - Fix off-by-one index error in `searchback_index` ([#4](https://github.com/cbrnr/HeartBeats.jl/pull/4) by [Oliver Lindemann](https://github.com/lindemann09))

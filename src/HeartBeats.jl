@@ -21,7 +21,7 @@ Detect heartbeats in ECG signal `ecg` (recorded with sampling frequency `fs`).
 function detect_heartbeats(ecg::AbstractVector, fs::Real)
     # Pan-Tompkins detector based on https://github.com/cbrnr/sleepecg
     # bandpass filter between 5-30Hz
-    filtered = filtfilt(digitalfilter(Bandpass(5, 30, fs=fs), Butterworth(2)), ecg)
+    filtered = filtfilt(digitalfilter(Bandpass(5, 30), Butterworth(2); fs=fs), ecg)
 
     # set samples before first zero crossing (within first two seconds) to zero
     start = findfirst(!iszero, diff(signbit.(filtered[1:2*fs])))
@@ -123,7 +123,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
             if RR < t_wave_samples
                 reverse_index = peak_index
                 max_slope_in_this_peak = -1
-                while reverse_index > 0
+                while reverse_index > 1
                     amplitude_here = filtered[reverse_index]
                     amplitude_before = filtered[reverse_index - 1]
                     if amplitude_before > amplitude_here
@@ -138,7 +138,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
 
                 reverse_index = previous_peak_index
                 max_slope_in_previous_peak = -1
-                while reverse_index > 0
+                while reverse_index > 1
                     amplitude_here = filtered[reverse_index]
                     amplitude_before = filtered[reverse_index - 1]
                     if amplitude_before > amplitude_here

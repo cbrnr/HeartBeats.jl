@@ -1,6 +1,21 @@
 using HeartBeats, Test
 
-ecg = example_ecg()
-fs = 360
+@testset "HeartBeats" begin
+    ecg = example_ecg()
+    fs = 360
+    @test length(detect_heartbeats(ecg, fs)) == 478
 
-@test length(detect_heartbeats(ecg, fs)) == 478
+    # A beat at the very start followed by a premature one within the T-wave window
+    # (360 ms): the slope check of the first beat walks back to the first sample, which
+    # used to read index 0 (BoundsError).
+    fs = 100
+    beats = [0.01; 0.31; 0.31 .+ 0.8 .* (1:10)]
+    t = (0:930) ./ fs
+    ecg = zeros(length(t))
+    for c in beats
+        @. ecg += exp(-(t - c)^2 / (2 * 0.008^2)) -              # R
+                  0.3 * exp(-(t - c - 0.016)^2 / (2 * 0.008^2)) + # S
+                  0.25 * exp(-(t - c - 0.25)^2 / (2 * 0.04^2))    # T
+    end
+    @test detect_heartbeats(ecg, fs) == round.(Int, beats .* fs) .+ 1
+end
