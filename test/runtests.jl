@@ -25,4 +25,7 @@ using HeartBeats, Test
     @test detect_heartbeats(ecg, 360.0) == detect_heartbeats(ecg, 360)
     @test detect_heartbeats(ecg[1:540], 360) == [126, 343]
     @test detect_heartbeats(ecg[1:541], 360) == [126, 343]
+
+    # A signal without a zero crossing in the first two seconds used to throw a MethodError.
+    @test isempty(detect_heartbeats(zeros(3600), 360))
 end

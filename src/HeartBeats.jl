@@ -28,7 +28,7 @@ function detect_heartbeats(ecg::AbstractVector, fs::Real)
 
     # set samples before first zero crossing (within first two seconds) to zero
     start = findfirst(!iszero, diff(signbit.(filtered[1:n])))
-    !isnothing(start) && filtered[1:start] .= 0
+    isnothing(start) || (filtered[1:start] .= 0)
 
     # 5-point derivative
     derivative = xcorr(filtered, [-1, -2, 0, 2, 1])[3:end-2]

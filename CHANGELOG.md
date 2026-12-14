@@ -7,6 +7,7 @@
 ### 🔧 Fixed
 - Fix a `BoundsError` in the T-wave check when a beat's upslope extends to the first sample ([#5](https://github.com/cbrnr/HeartBeats.jl/pull/5) by [Mateusz Baran](https://github.com/mateuszbaran)).
 - Fix errors with a non-integer sampling frequency and with signals shorter than two seconds, and a one-sample shift of the integrated signal for signals with an odd number of samples ([#7](https://github.com/cbrnr/HeartBeats.jl/pull/7) by [Clemens Brunner](https://github.com/cbrnr)).
+- Fix zeroing the signal before its first zero crossing, which never took effect and threw a `MethodError` if the first two seconds had no zero crossing ([#8](https://github.com/cbrnr/HeartBeats.jl/pull/8) by [Clemens Brunner](https://github.com/cbrnr)).
 
 ## [0.1.1] · 2024-09-09
 ### 🔧 Fixed
